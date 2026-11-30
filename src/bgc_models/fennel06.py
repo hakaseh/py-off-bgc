@@ -162,6 +162,7 @@ class Model_FENNEL06(BaseBGCModel):
         # Sinking velocities (handled by BaseBGCModel.sinking_step)
         self.sinking_config = {
             'phy': self.params.p_wp,
+            'chl': self.params.p_wp,
             'sdet': self.params.p_ws,
             'ldet': self.params.p_wl
         }
