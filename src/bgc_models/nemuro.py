@@ -2,19 +2,20 @@ import taichi as ti
 import numpy as np
 from dataclasses import dataclass
 from .base import BaseBGCModel
-from .utils import calculate_par_ti, apply_sinking_ti
+from .utils import calculate_par_ti, sum_fields
 
 @ti.kernel
 def nemuro_kernel_ti(
-    PSn: ti.types.ndarray(), PLn: ti.types.ndarray(), ZSn: ti.types.ndarray(),
-    ZLn: ti.types.ndarray(), ZPn: ti.types.ndarray(), nitrate: ti.types.ndarray(),
-    ammonium: ti.types.ndarray(), PON: ti.types.ndarray(), DON: ti.types.ndarray(),
-    PLsi: ti.types.ndarray(), ZLsi: ti.types.ndarray(), ZPsi: ti.types.ndarray(),
-    silicate: ti.types.ndarray(), Opal: ti.types.ndarray(), schl: ti.types.ndarray(),
-    lchl: ti.types.ndarray(), oxygen: ti.types.ndarray(),
-    temp: ti.types.ndarray(), par: ti.types.ndarray(), dz: ti.types.ndarray(),
-    dt: ti.f32, p: ti.types.ndarray()
+    PSn: ti.template(), PLn: ti.template(), ZSn: ti.template(),
+    ZLn: ti.template(), ZPn: ti.template(), nitrate: ti.template(),
+    ammonium: ti.template(), PON: ti.template(), DON: ti.template(),
+    PLsi: ti.template(), ZLsi: ti.template(), ZPsi: ti.template(),
+    silicate: ti.template(), Opal: ti.template(), schl: ti.template(),
+    lchl: ti.template(), oxygen: ti.template(),
+    temp: ti.template(), par: ti.template(), dz: ti.template(),
+    dt: ti.f32, p: ti.template()
 ):
+
     dt_day = dt / 86400.0
     cn_mass = (106.0 / 16.0) * 12.01
     nz, ny, nx = PSn.shape
@@ -73,7 +74,7 @@ def nemuro_kernel_ti(
 
             # (9-15) Grazing Rates
             GraPS2ZSn = ti.max(0.0, p_grmaxsps * ti.math.exp(p_kgras * c_temp) * (1.0 - ti.math.exp(p_ls*(p_ps2zs - c_PSn))) * c_ZSn)
-            GraPS2ZLn = ti.max(0.0, p_grmaxlps * ti.math.exp(p_kgral * c_temp) * (1.0 - ti.math.exp(p_ll*(p_ps2zl - c_ZSn))) * c_ZLn)
+            GraPS2ZLn = ti.max(0.0, p_grmaxlps * ti.math.exp(p_kgral * c_temp) * (1.0 - ti.math.exp(p_ll*(p_ps2zl - c_PSn))) * c_ZLn)
             GraPL2ZLn = ti.max(0.0, p_grmaxlpl * ti.math.exp(p_kgral * c_temp) * (1.0 - ti.math.exp(p_ll*(p_pl2zl - c_PLn))) * c_ZLn)
             GraZS2ZLn = ti.max(0.0, p_grmaxlzs * ti.math.exp(p_kgral * c_temp) * (1.0 - ti.math.exp(p_ll*(p_zs2zl - c_ZSn))) * c_ZLn)
             
@@ -147,22 +148,22 @@ def nemuro_kernel_ti(
             lchl[k, j, i] = ti.max(0.0, c_lchl + d_lchl * dt_day)                  
             oxygen[k, j, i] = ti.max(0.0, c_oxygen + d_oxygen * dt_day)
 
-
 class Model_NEMURO(BaseBGCModel):
     def __init__(self, nz, ny, nx, water_mask, params=None):
         super().__init__(nz, ny, nx, water_mask)
-        
+
         self.names = [
-            'PSn', 'PLn', 'ZSn', 'ZLn', 'ZPn', 'nitrate', 'ammonium', 'PON', 'DON', 
+            'PSn', 'PLn', 'ZSn', 'ZLn', 'ZPn', 'nitrate', 'ammonium', 'PON', 'DON',
             'PLsi', 'ZLsi', 'ZPsi', 'silicate', 'Opal', 'schl', 'lchl', 'oxygen'
         ]
-        # Keep tracers as NumPy arrays for I/O. Taichi will zero-copy access them!
-        self.tracers = {n: np.zeros((nz, ny, nx), dtype=np.float32) for n in self.names}
-        self.par_3d = np.zeros((nz, ny, nx), dtype=np.float32)
-        
+        # Allocate all 17 tracers as persistent GPU Taichi fields
+        self._allocate_tracers()
+
+        self.par_3d = ti.field(dtype=ti.f32, shape=(nz, ny, nx))
+        self.psum_3d = ti.field(dtype=ti.f32, shape=(nz, ny, nx))
+
         self.params = params if params is not None else Params_BGC()
-        
-        # Pack the 74 parameters into a fast, 1D NumPy array for the GPU
+
         param_order = [
             'p_vmaxs', 'p_kno3s', 'p_knh4s', 'p_this', 'p_kgpps', 'p_iopts', 'p_resps0', 'p_kresps', 'p_gs', 'p_morps0',
             'p_kmorps', 'p_vmaxl', 'p_kno3l', 'p_knh4l', 'p_ksil', 'p_thil', 'p_kgppl', 'p_ioptl', 'p_respl0', 'p_krespl',
@@ -173,22 +174,20 @@ class Model_NEMURO(BaseBGCModel):
             'p_kp2n', 'p_vp2d0', 'p_kp2d', 'p_vd2n0', 'p_kd2n', 'p_vp2si0', 'p_kp2si', 'p_rsinpl', 'p_setvp', 'p_setvo',
             'p_thetas', 'p_thetal', 'p_alphas', 'p_alphal'
         ]
-        self.param_arr = np.array([getattr(self.params, name) for name in param_order], dtype=np.float32)
+        param_np = np.array([getattr(self.params, name) for name in param_order], dtype=np.float32)
+        self.param_arr = ti.field(dtype=ti.f32, shape=(len(param_np),))
+        self.param_arr.from_numpy(param_np)
 
         self.sinking_config = {
             'PON': self.params.p_setvp,
             'Opal': self.params.p_setvo
-        }  
+        }
 
-    def biology_step(self, t_curr, sw_curr, ice_curr, dz, dt):
-        """Step biology forward directly on the GPU."""
-        
-        # 1. Calc Shared PAR (In-place update of self.par_3d)
-        psum = self.tracers['schl'] + self.tracers['lchl']
-        self.par_3d.fill(0.0)
-        calculate_par_ti(sw_curr.astype(np.float32), ice_curr.astype(np.float32), psum, dz.astype(np.float32), self.par_3d)
+    def biology_step(self, ti_temp, ti_sw, ti_ice, ti_dz, dt):
+        """Step biology forward 100% on the GPU (zero CPU transfers)."""
+        sum_fields([self.tracers['schl'], self.tracers['lchl']], self.psum_3d)
+        calculate_par_ti(ti_sw, ti_ice, self.psum_3d, ti_dz, self.par_3d)
 
-        # 2. Call the Taichi GPU Kernel 
         nemuro_kernel_ti(
             self.tracers['PSn'], self.tracers['PLn'], self.tracers['ZSn'],
             self.tracers['ZLn'], self.tracers['ZPn'], self.tracers['nitrate'],
@@ -196,22 +195,10 @@ class Model_NEMURO(BaseBGCModel):
             self.tracers['PLsi'], self.tracers['ZLsi'], self.tracers['ZPsi'],
             self.tracers['silicate'], self.tracers['Opal'], self.tracers['schl'],
             self.tracers['lchl'], self.tracers['oxygen'],
-            t_curr.astype(np.float32), self.par_3d, dz.astype(np.float32), 
+            ti_temp, self.par_3d, ti_dz,
             float(dt), self.param_arr
         )
-        
-        # No return dictionary needed! All 17 arrays were updated in-place.
         return self.par_3d
-
-    def sinking_step(self, dz, dt):
-        # Find minimum safe cell depth for the sub-stepping limits
-        dz_safe_min = np.where(dz > 1e-6, dz, 1e6)
-        min_dz = float(np.min(dz_safe_min))
-        
-        for var, w_sink in self.sinking_config.items():
-            if w_sink > 0.0:
-                apply_sinking_ti(self.tracers[var], dz.astype(np.float32), float(dt), float(w_sink), min_dz)
-
 
 @dataclass
 class Params_BGC:

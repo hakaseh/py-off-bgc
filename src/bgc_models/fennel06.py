@@ -1,17 +1,17 @@
 import taichi as ti
-import numpy as np
 from dataclasses import dataclass
 from .base import BaseBGCModel
-from .utils import calculate_par_ti, apply_sinking_ti
+from .utils import calculate_par_ti
+
 
 @ti.kernel
 def fennel_kernel_ti(
-    nitrate: ti.types.ndarray(), ammonium: ti.types.ndarray(), 
-    phy: ti.types.ndarray(), chl: ti.types.ndarray(), 
-    zoo: ti.types.ndarray(), sdet: ti.types.ndarray(), 
-    ldet: ti.types.ndarray(), oxygen: ti.types.ndarray(),
-    temp: ti.types.ndarray(), par: ti.types.ndarray(), 
-    dz: ti.types.ndarray(), dt: ti.f32, p: ti.types.ndarray()
+    nitrate: ti.template(), ammonium: ti.template(),
+    phy: ti.template(), chl: ti.template(),
+    zoo: ti.template(), sdet: ti.template(),
+    ldet: ti.template(), oxygen: ti.template(),
+    temp: ti.template(), par: ti.template(),
+    dz: ti.template(), dt: ti.f32, p: ti.template()
 ):
     dt_day = dt / 86400.0
     eps = 1e-12
@@ -29,17 +29,17 @@ def fennel_kernel_ti(
     # --- B. GPU Multi-Threading Loop ---
     for k, j, i in ti.ndrange(nz, ny, nx):
         if dz[k, j, i] > 1e-6:
-            
+
             # Read current values
             c_n = nitrate[k, j, i]; c_a = ammonium[k, j, i]
             c_p = phy[k, j, i]; c_c = chl[k, j, i]
             c_z = zoo[k, j, i]; c_sd = sdet[k, j, i]
             c_ld = ldet[k, j, i]; c_ox = oxygen[k, j, i]
-            
+
             t = temp[k, j, i]; irrad = par[k, j, i]
 
             # --- C. SOURCES / SINKS ---
-            
+
             # chl-to-carbon ratio
             cff = p_phycn * 12.0
             chl2c = ti.min(c_c / (c_p * cff + eps), p_chl2c_m)
@@ -137,58 +137,53 @@ def fennel_kernel_ti(
 class Model_FENNEL06(BaseBGCModel):
     def __init__(self, nz, ny, nx, water_mask, params=None):
         super().__init__(nz, ny, nx, water_mask)
-        
+
         self.names = ['nitrate', 'ammonium', 'phy', 'chl', 'zoo', 'sdet', 'ldet', 'oxygen']
-        
-        # Keep tracers as NumPy arrays for I/O. Taichi will zero-copy access them.
-        self.tracers = {n: np.zeros((nz, ny, nx), dtype=np.float32) for n in self.names}
-        self.par_3d = np.zeros((nz, ny, nx), dtype=np.float32)
-        
+
+        # Allocate GPU-resident Taichi fields
+        self.tracers = {
+            n: ti.field(dtype=ti.f32, shape=(nz, ny, nx)) for n in self.names
+        }
+        self.par_3d = ti.field(dtype=ti.f32, shape=(nz, ny, nx))
+
         self.params = params if params is not None else Params_BGC()
-        
-        # Pack the parameters into a fast, 1D NumPy array for the GPU
+
+        # Pack parameters into a 1D GPU-resident Taichi field
         param_order = [
             'p_i_thnh4', 'p_d_p5nh4', 'p_nitrir', 'p_k_no3', 'p_k_nh4', 'p_vp0',
             'p_k_phy', 'p_phycn', 'p_phyis', 'p_phymr', 'p_chl2c_m', 'p_zooae_n',
             'p_zoobm', 'p_zooer', 'p_zoogr', 'p_zoomr', 'p_zoocn', 'p_lderrn',
             'p_sderrn', 'p_coagr', 'p_wp', 'p_ws', 'p_wl'
         ]
-        self.param_arr = np.array([getattr(self.params, name) for name in param_order], dtype=np.float32)
+        self.param_arr = ti.field(dtype=ti.f32, shape=len(param_order))
+        for idx, name in enumerate(param_order):
+            self.param_arr[idx] = float(getattr(self.params, name))
 
+        # Sinking velocities (handled by BaseBGCModel.sinking_step)
         self.sinking_config = {
             'phy': self.params.p_wp,
             'sdet': self.params.p_ws,
             'ldet': self.params.p_wl
         }
 
-    def biology_step(self, t_curr, sw_curr, dz, dt):
-        """Step biology forward directly on the GPU."""
-        
-        # 1. Calc Shared PAR (In-place update of self.par_3d)
-        psum = self.tracers['chl']
-        self.par_3d.fill(0.0)
-        calculate_par_ti(sw_curr.astype(np.float32), ice_curr.astype(np.float32), psum, dz.astype(np.float32), self.par_3d)
+    def biology_step(self, t_curr, sw_curr, ice_curr, dz, dt):
+        """Step biology forward directly on the GPU (all inputs are Taichi fields)."""
 
-        # 2. Call the Taichi GPU Kernel 
+        # 1. Calc Shared PAR (in-place update of self.par_3d)
+        self.par_3d.fill(0.0)
+        calculate_par_ti(sw_curr, ice_curr, self.tracers['chl'], dz, self.par_3d)
+
+        # 2. Call the Taichi GPU Kernel
         fennel_kernel_ti(
-            self.tracers['nitrate'], self.tracers['ammonium'], 
-            self.tracers['phy'], self.tracers['chl'], 
-            self.tracers['zoo'], self.tracers['sdet'], 
+            self.tracers['nitrate'], self.tracers['ammonium'],
+            self.tracers['phy'], self.tracers['chl'],
+            self.tracers['zoo'], self.tracers['sdet'],
             self.tracers['ldet'], self.tracers['oxygen'],
-            t_curr.astype(np.float32), self.par_3d, dz.astype(np.float32), 
+            t_curr, self.par_3d, dz,
             float(dt), self.param_arr
         )
-        
-        return self.par_3d
 
-    def sinking_step(self, dz, dt):
-        """Step particulate sinking forward."""
-        dz_safe_min = np.where(dz > 1e-6, dz, 1e6)
-        min_dz = float(np.min(dz_safe_min))
-        
-        for var, w_sink in self.sinking_config.items():
-            if w_sink > 0.0:
-                apply_sinking_ti(self.tracers[var], dz.astype(np.float32), float(dt), float(w_sink), min_dz)
+        return self.par_3d
 
 
 @dataclass
