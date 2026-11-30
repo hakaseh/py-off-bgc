@@ -37,7 +37,7 @@ Another remarkable feature of **py-off-bgc** is that it is written entirely in P
 
 # State of the field
 
-Numerical ocean models typically consist of an offline configuration for biogeochemistry, but it is designed to work only internally. To our knowledge, the only general offline framework built to work with any model is the transport matrix method [e.g., @khatiwala_computational_2007], but it requires a deep understanding of advanced linear algebra and computational mathematics to implement and use. In contrast, **py-off-bgc** is designed to be practical, allowing offline biogeochemical simulation simply by providing daily-mean 3D fields of seawater temperature, salinity, and horizontal velocity in netCDF format.
+Most numerical ocean models include offline configurations for biogeochemistry, but they are limited to work only internally. To our knowledge, the only general offline framework built to work with any model is the transport matrix method [e.g., @khatiwala_computational_2007], but it requires a deep understanding of advanced linear algebra and computational mathematics to implement and use. Therefore, there is no software that allows to simulate ocean biogeochemistry simply by providing the output of any ocean circulation model which is becoming increasingly available. **py-off-bgc** is therefore designed with practicality in mind to use this comes in to provide a practical framework to perform offline biogeochemical simulation with a minimum requirement of daily-mean 3D fields of seawater temperature, salinity, and horizontal velocity in netCDF format.
 
 To our knowledge, the Operational Mercator Ocean biogeochemical global ocean analysis and forecast system at 1/4 degree[^1] is the only existing model that provides both the reanalysis and forecast of global ocean biogeochemistry. The system updates the reanalysis and 10-day prediction daily. Beyond this lead time, the SINTEX-F2bio system recently initiated an operational seasonal prediction of global sea surface chlorophyll-a and nitrate up to 7 months in advance which is updated monthly based on a 10-member ensemble [@doi_seasonal_2026]. Additionally, there are several regional systems providing reanalysis and sub-seasonal forecasts of ocean biogeochemistry [@fennel_advancing_2019]. **Py-off-bgc** aims to expand this collection to contribute to advancing the operational capability of ocean biogeochemical modelling.
 
@@ -71,9 +71,9 @@ Vertical mixing is handled by an unconditionally stable implicit diffusion solve
 
 
 
-# A pilot use case
+# A prototype for the northwest Pacific
 
-To demonstrate the simulation capability of **py-off-bgc**, we show the results of using NEMURO [@kishi_nemurolower_2007].
+To demonstrate the simulation capability of **py-off-bgc**, we show the results of a simulation of the NEMURO biogeochemical model @kishi_nemurolower_2007] in the northwest Pacific forced by the Japan Coastal Ocean Predictability Experiment version 2M (JCOPE2M) reanalysis product [@miyazawa_temperature_2019] and the Japanese 55-year atmospheric reanalysis dataset for driving ocean-sea-ice models (JRA55-do) version 1.6.0 [@tsujino_jra-55_2018]. 110-160E, 10-60N and 480 by 480 by 46 layers. It takes about 4 minutes per day.
 
 
 
@@ -83,11 +83,11 @@ To demonstrate the simulation capability of **py-off-bgc**, we show the results 
 
 # AI usage disclosure
 
-Gemini Pro was used for enhancing code writing, while we verified its accuracy through manual review and sometimes by conducting sensitivity experiments.
+Gemini was used for enhancing code writing, while we verified its accuracy through manual review and sometimes by conducting sensitivity experiments.
 
 # Acknowledgements
 
-We thank Hidehiro Fujio for computational assistance and Ruochao Zhang for the operation of JCOPE2M. This work was supported by JSPS KAKENHI Grant Number JP24H02226.
+We thank Hidehiro Fujio for computational assistance for the APL server *Oyashio* and Ruochao Zhang for the operation of JCOPE2M. This work was supported by JSPS KAKENHI Grant Number JP24H02226 and contributes to the *K Program* [Smart Sensing Project](https://www.jamstec.go.jp/smartsensing/j/).
 
 # References
 
