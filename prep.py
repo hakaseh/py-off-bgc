@@ -201,8 +201,9 @@ def generate_climatology(cfg, run_name):
     if not os.path.exists(clim_out_path):
         print("\nGenerating BGC climatology from GLODAP...")
         # Load one time step to get depth, lat, lon
-        ds_ref = xr.open_dataset(cfg['REF_OCEAN'])[cfg['VAR_OCEAN']].isel(time=0).squeeze()
+        ds_ref = xr.open_dataset(cfg['REF_OCEAN'])[cfg['VAR_OCEAN']]
         ds_ref = dims_ds(ds_ref, cfg)
+        ds_ref = ds_ref.isel(time=0).squeeze()
         ds_ref = slice_ds(ds_ref, cfg)
         
         # Generate the climatology

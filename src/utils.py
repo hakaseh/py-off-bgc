@@ -10,8 +10,14 @@ def dims_ds(ds, cfg):
     # Rename dims/coords
     rename_map = {
         "longitude": "lon", 
-        "latitude": "lat", 
+        "latitude": "lat",
+        "xt_ocean": "lon",
+        "yt_ocean": "lat",
+        "xu_ocean": "lon",
+        "yu_ocean": "lat",
+        "st_ocean": "depth", 
         "valid_time": "time",
+        "Time": "time",
         "dep": "depth"
     }
 

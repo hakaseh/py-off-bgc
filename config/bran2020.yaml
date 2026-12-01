@@ -1,0 +1,68 @@
+# Variables used in all programs
+LON_BOUNDS: [115, 155]
+LAT_BOUNDS: [15, 55]
+DEPTH_BOUNDS: [0, 100000]
+DATE_BOUNDS: ["20180101", "20180110"]
+
+# Variables used in prep.py
+OCEAN_SOURCE: null
+ATMOS_SOURCE: null
+REF_OCEAN: "/home/hakaseh/data/BRAN2020/daily/ocean_temp_2018_01.nc"
+VAR_OCEAN: "temp"
+GLODAP_DIR: "climatology/GLODAPv2.2016b"
+
+# Variables used in run.py
+BGC_MODEL: "NO_SMS"
+DT_SEC: 600.0
+USE_GPU: false
+CPU_THREADS: null
+
+FORCING:
+  T:
+    FILE: "/home/hakaseh/data/BRAN2020/daily/ocean_temp_2018_01.nc"
+    NAME: "temp"
+    SAVE: true
+  S:
+    FILE: "/home/hakaseh/data/BRAN2020/daily/ocean_salt_2018_01.nc"
+    NAME: "salt"
+    SAVE: true
+  U:
+    FILE: "/home/hakaseh/data/BRAN2020/daily/ocean_u_2018_01.nc"
+    NAME: "u"
+    SAVE: true
+  V:
+    FILE: "/home/hakaseh/data/BRAN2020/daily/ocean_v_2018_01.nc"
+    NAME: "v"
+    SAVE: true
+  SW:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/rsds_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gr_2018*.nc"
+    NAME: "rsds"
+    SAVE: true
+  WIND:
+    FILE: null
+    NAME: null
+    SAVE: true
+  WIND_U:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/uas_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gr_2018*.nc"
+    NAME: "uas"
+  WIND_V:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/vas_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gr_2018*.nc"
+    NAME: "vas"
+  ICE:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/siconc_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gn_2018*.nc"
+    NAME: "siconc"
+    SAVE: true
+  K:
+    FILE: null
+    NAME: null
+    SAVE: true
+
+NUM_UV_FILTER: 4
+SPONGE_WIDTH: 10
+TAU_LATERAL: 2592000
+TAU_BOTTOM: 2592000
+TAU_COAST: 2592000
+IS_GLOBAL: false
+
+RESTART_FILE: null #"output/jcope2m-joss/NEMURO/output_jcope2m-joss_NEMURO_20191231.nc"
+CLIM_FILE: "input/bran2020/bgc_climatology_bran2020.nc"

@@ -104,6 +104,41 @@ def run_simulation(cfg, config_file_path, run_name):
             datasets[var_key] = ds_sliced
         except Exception as e:
             raise ValueError(f"Failed to slice {var_key}. Check if bounds exist in data. Error: {e}")
+            
+    # 2.5 ALIGN OCEAN VELOCITIES ('U', 'V') TO TEMPERATURE ('T') GRID
+    ref_ocean = datasets.get('T')
+    for vel_var in ['U', 'V']:
+        ds_vel = datasets.get(vel_var)
+        shape_mismatch = (
+            ds_vel.sizes['lat'] != ref_ocean.sizes['lat']
+            or ds_vel.sizes['lon'] != ref_ocean.sizes['lon']
+        )
+        coord_mismatch = (
+            not shape_mismatch
+            and (
+                not np.allclose(ds_vel['lat'].values, ref_ocean['lat'].values, atol=1e-4)
+                or not np.allclose(ds_vel['lon'].values, ref_ocean['lon'].values, atol=1e-4)
+            )
+        )
+        if shape_mismatch or coord_mismatch:
+            print(f"Grid/coord mismatch in {vel_var}: Interpolating to T grid...")
+            # Mask zeroed land values to NaN so land doesn't dilute ocean currents during interp
+            ds_vel_clean = ds_vel.where(ds_vel != 0.0)
+            ds_vel_interp = (
+                ds_vel_clean.interp(
+                    lat=ref_ocean['lat'],
+                    lon=ref_ocean['lon'],
+                    method='linear',
+                )
+                .ffill(dim="lat").bfill(dim="lat")
+                .ffill(dim="lon").bfill(dim="lon")
+                .fillna(0.0)
+            )
+            # Preserve original attributes/name cleanly
+            ds_vel_interp.name = ds_vel.name
+            ds_vel_interp.attrs.update(ds_vel.attrs)
+            datasets[vel_var] = ds_vel_interp
+
 
     # 3. CALCULATE WIND MAGNITUDE (Outside the loop, after U and V are loaded)
     if datasets.get("WIND_U") is not None and datasets.get("WIND_V") is not None:            
