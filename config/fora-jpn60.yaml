@@ -1,0 +1,68 @@
+# Variables used in all programs
+LON_BOUNDS: [127, 131]
+LAT_BOUNDS: [30, 33.5]
+DEPTH_BOUNDS: [0, 100000]
+DATE_BOUNDS: ["20180101", "20180105"]
+
+# Variables used in prep.py
+OCEAN_SOURCE: null
+ATMOS_SOURCE: null
+REF_OCEAN: "/mnt/FORA-JPN60/hst_day-jpn/2018/nc_t.20180101"
+VAR_OCEAN: "thetao"
+GLODAP_DIR: "climatology/GLODAPv2.2016b"
+
+# Variables used in run.py
+BGC_MODEL: "NEMURO"
+DT_SEC: 300.0
+USE_GPU: false
+CPU_THREADS: 4
+
+FORCING:
+  T:
+    FILE: "/mnt/FORA-JPN60/hst_day-jpn/2018/nc_t.201801*"
+    NAME: "thetao"
+    SAVE: true
+  S:
+    FILE: "/mnt/FORA-JPN60/hst_day-jpn/2018/nc_s.201801*"
+    NAME: "so"
+    SAVE: true
+  U:
+    FILE: "/mnt/FORA-JPN60/hst_day-jpn/2018/nc_u.201801*"
+    NAME: "uo"
+    SAVE: true
+  V:
+    FILE: "/mnt/FORA-JPN60/hst_day-jpn/2018/nc_v.201801*"
+    NAME: "vo"
+    SAVE: true
+  SW:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/rsds_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gr_2018*.nc"
+    NAME: "rsds"
+    SAVE: true
+  WIND:
+    FILE: null
+    NAME: null
+    SAVE: true
+  WIND_U:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/uas_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gr_2018*.nc"
+    NAME: "uas"
+  WIND_V:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/vas_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gr_2018*.nc"
+    NAME: "vas"
+  ICE:
+    FILE: "/home/hakaseh/data/JRA55-do-1-6-0/wget/siconc_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-6-0_gn_2018*.nc"
+    NAME: "siconc"
+    SAVE: true
+  K:
+    FILE: null
+    NAME: null
+    SAVE: true
+
+NUM_UV_FILTER: 4
+SPONGE_WIDTH: 10
+TAU_LATERAL: 2592000
+TAU_BOTTOM: 2592000
+TAU_COAST: 2592000
+IS_GLOBAL: false
+
+RESTART_FILE: null #"output/jcope2m-joss/NEMURO/output_jcope2m-joss_NEMURO_20191231.nc"
+CLIM_FILE: "input/fora-jpn60/bgc_climatology_fora-jpn60.nc"
