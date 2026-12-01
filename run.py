@@ -27,6 +27,25 @@ def _load_local_var(filepath, varname):
 
     return ds[varname]
 
+def _is_kelvin(da: xr.DataArray) -> bool:
+    raw_units = str(da.attrs.get("units", "")).strip().lower()
+    norm = raw_units.replace(" ", "").replace("_", "")
+
+    # 1. Explicit units check (avoid matching "degc" or "celsius")
+    if norm in {"k", "kelvin", "degk", "degreesk", "degreeakelvin", "degreeskelvin"}:
+        return True
+    if "kelvin" in raw_units or norm.endswith("k") and "c" not in norm:
+        return True
+
+    # 2. Value-range fallback (ocean T in °C is ~ [-2, 35], in K is ~ [271, 308])
+    sample = da.isel(time=0, depth=0)
+    vals = sample.values
+    finite = vals[np.isfinite(vals)]
+    if finite.size > 0 and float(np.median(finite)) > 150.0:
+        return True
+
+    return False
+
 def run_simulation(cfg, config_file_path, run_name):
     # Initialize Taichi (Allows config to toggle GPU/CPU)
     if cfg.get('USE_GPU', False) == True:
@@ -94,14 +113,8 @@ def run_simulation(cfg, config_file_path, run_name):
         ds_dimmed = dims_ds(ds_raw, cfg)
         
         # SLICE IMMEDIATELY (Reduces memory footprint massively before interpolation)
-        # We use .sel with method='nearest' for time to be safe, but exact for space
         try:
-            ds_sliced = ds_dimmed.sel(
-                time=time_range, lat=lat_range, lon=lon_range, 
-                # Only slice depth if the dimension exists in this variable
-                **({'depth': depth_range} if 'depth' in ds_dimmed.dims else {})
-            )
-            datasets[var_key] = ds_sliced
+            datasets[var_key] = slice_ds(ds_dimmed, cfg)
         except Exception as e:
             raise ValueError(f"Failed to slice {var_key}. Check if bounds exist in data. Error: {e}")
             
@@ -109,6 +122,23 @@ def run_simulation(cfg, config_file_path, run_name):
     ref_ocean = datasets.get('T')
     for vel_var in ['U', 'V']:
         ds_vel = datasets.get(vel_var)
+        # Convert cm/s -> m/s when units say cm/s (or values clearly look like cm/s)
+        units = ds_vel.attrs.get('units', '').strip().lower().replace(' ', '')
+        is_cm_s = units in ['cm/s', 'cms-1', 'cm.s-1', 'centimeter/second', 'centimeters/second']
+        if not is_cm_s and not units:
+            # Fallback if units attribute is missing: max surface ocean speed on Day 1 > 10 is almost certainly cm/s
+            ds_vel_1 = ds_vel.isel(time=0,depth=0)
+            max_abs = float(np.nanmax(np.abs(ds_vel_1.where(ds_vel_1 != 0.0).values)))
+            if max_abs > 10.0:
+                is_cm_s = True
+        if is_cm_s:
+            print(f"Converting {vel_var} from cm/s to m/s...")
+            # update ds_vel instead of datasets[vel_var] as it is used for u/v interpolation below
+            ds_vel = ds_vel * 0.01
+            datasets[vel_var] = ds_vel
+            datasets[vel_var].attrs['units'] = 'm/s'
+            
+        # Interpolation of U and V to the temperature grid    
         shape_mismatch = (
             ds_vel.sizes['lat'] != ref_ocean.sizes['lat']
             or ds_vel.sizes['lon'] != ref_ocean.sizes['lon']
@@ -138,7 +168,12 @@ def run_simulation(cfg, config_file_path, run_name):
             ds_vel_interp.name = ds_vel.name
             ds_vel_interp.attrs.update(ds_vel.attrs)
             datasets[vel_var] = ds_vel_interp
-
+    
+    if _is_kelvin(ref_ocean):
+        print("Converting T from Kelvin to Celsius...")
+        datasets["T"] = datasets["T"] - 273.15
+        datasets["T"].attrs["units"] = "degC"
+        ref_ocean = datasets["T"]  
 
     # 3. CALCULATE WIND MAGNITUDE (Outside the loop, after U and V are loaded)
     if datasets.get("WIND_U") is not None and datasets.get("WIND_V") is not None:            
@@ -188,15 +223,21 @@ def run_simulation(cfg, config_file_path, run_name):
                     print(f"Spatial mismatch in {var}: Interpolating to ocean grid...")
                     ds_atm = ds_atm.interp(lat=ref_ocean.lat, lon=ref_ocean.lon, method='linear'
                                           ).ffill(dim="lat").bfill(dim="lat").ffill(dim="lon").bfill(dim="lon")
-                    
-                
                 datasets[var] = ds_atm
     
     # BGC Inputs (remove time dimension via suqeeze())
-    ds_clim = xr.open_dataset(cfg['CLIM_FILE']).squeeze() if cfg['CLIM_FILE'] else None
-    ds_clim = dims_ds(ds_clim, cfg) if cfg['CLIM_FILE'] else None
-    ds_restart = xr.open_dataset(cfg['RESTART_FILE']).squeeze() if cfg['RESTART_FILE'] else None
-    ds_restart = dims_ds(ds_restart, cfg) if cfg['RESTART_FILE'] else None
+    if cfg['CLIM_FILE']:
+        ds_clim = xr.open_dataset(cfg['CLIM_FILE']).squeeze()
+        ds_clim = dims_ds(ds_clim, cfg)
+        ds_clim = slice_ds(ds_clim, cfg)
+    else: 
+        ds_clim = None
+    if cfg['RESTART_FILE']:
+        ds_restart = xr.open_dataset(cfg['RESTART_FILE']).squeeze() 
+        ds_restart = dims_ds(ds_restart, cfg)
+        ds_restart = slice_ds(ds_restart, cfg)
+    else:
+        ds_restart = None
     
     save_flags = {key: val.get('SAVE', False) for key, val in cfg['FORCING'].items()}
 
