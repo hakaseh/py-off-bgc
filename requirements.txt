@@ -2,7 +2,6 @@ xarray
 dask 
 distributed 
 netCDF4 
-numba 
 numpy 
 scipy 
 pandas
