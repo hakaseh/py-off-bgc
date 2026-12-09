@@ -46,34 +46,37 @@ To our knowledge, the Operational Mercator Ocean biogeochemical global ocean ana
 
 # Software design
 
-## Code structure
+## Python
 
-Nearly all numerical ocean models are written in Fortran, even though interpreted programming languages such as Python are more intuitive and becoming computationally competitive with compiled languages [@veros]. This tradition can be a bottleneck in getting started with ocean modelling particularly for those who are trained in Python or similar modern languages. **Py-off-bgc** is written solely in Python to make it accessible to students and ECOPs who are more familiar with Python than Fortran. A major advantage of Python is the availability of software libraries that can be easily adapted and updated. In particular, **py-off-bgc** uses the following Python libraries for making it competitive and practical:
+Nearly all numerical ocean models are written in Fortran, even though interpreted programming languages such as Python are more intuitive and becoming computationally competitive with compiled languages [@hafner_veros_2018]. This tradition can be a bottleneck in getting started with ocean modelling particularly for those who are trained in Python or similar modern languages. **Py-off-bgc** is written solely in Python to make it accessible to students and ECOPs who are more familiar with Python than Fortran. A major advantage of Python is the availability of software libraries that can be easily adapted and updated. In particular, **py-off-bgc** uses the following Python libraries for making it competitive and practical:
 
 * `Taichi` for acceleration of computing to be compatible with Fortran and enabling GPU computing. It also supports automatic differentiation, which can be used for parameter tuning and data assimilation.
 * `Xarray` for facilitating I/O of daily 3D ocean data.
 * `YAML` for readability of configuration files.
 
-The governing equation for a biogeochemical tracer consists of three terms: advection, diffusion, and source-minus-sink. The first two terms determine the tracer tranport, whereas the last term represents the local biological and chemical processes.
+## Governing equations
+
+The governing equations for biogeochemical tracers consist of three terms: advection, diffusion, and source-minus-sink. The first two terms represent tracer transport due to ocean circulation, whereas the last term represents local sources and sinks due to biological and chemical processes, air-sea gas exchange, vertical sinking, and so on [@fennel_ocean_2022].
+
+### Advection and diffusion schemes
+
+Advection in **py-off-bgc** is solved by a 3D Total Variation Diminishing (TVD) scheme designed to maintain both mass conservation and gradient sharpness. To balance numerical stability with high-order accuracy, the solver employs a hybrid directional approach: a Van Leer limiter is applied horizontally to preserve mesoscale fronts and eddies, while a strictly diffusive MinMod limiter is applied vertically to suppress node-to-node numerical dispersion in thin layers. Furthermore, the flux-form advection incorporates a local volume divergence correction (Advective Form) to prevent artificial tracer accumulation when water compresses against solid boundaries. Because the model directly ingests collocated Arakawa A-grid reanalysis velocities, it utilizes a mask-aware spatial filter to eliminate grid-scale divergence artifacts prior to diagnosing vertical velocity via continuity, enforcing strict no-flux coastal boundaries and a rigid-lid sea floor.
+
+Diffusion is handled by an unconditionally stable implicit solver using the Thomas algorithm. The physical mixing strength is governed by a dynamically parameterized vertical eddy diffusivity ($K_z$) array. Within the prescribed Mixed Layer Depth (MLD), $K_z$ is shaped by a K-Profile Parameterization (KPP)-style polynomial function ($6.75 \sigma (1-\sigma)^2$) to simulate intense wintertime convective overturning [@large_oceanic_1994]. Below the mixed layer, the model transitions to a Brunt-Väisälä frequency-dependent ($N^2$) stratification profile [@gargett_vertical_1984], ensuring physically realistic vertical blending across both open ocean and complex coastal topologies.
+
+### Biogeochemical models
+
+The source-minus-sink term is determined by the biogeochemical model of user choice. Currently, we provide support for three models: NEMURO [@kishi_nemurolower_2007], FENNEL06 [@fennel_nitrogen_2006], and SASAI22 [@sasai_physiological_2022]. These are chosen because their equations and parameters are well documented and relatively simple in terms of model complexity. Users can easily add their own biogeochemical models by writing the source code as a *.py* file. In addition, we provide an option to neglect the source-minus-sink (NO_SMS), in which biogeochemical tracers are governed by advection and diffusion only. This may be useful to distinguish the role of physics from biogeochemistry.
 
 ## Input forcing data
 
-For simulation of tracer transport, **py-off-bgc** requires daily-mean 3D ocean temperature, salinity, and horizontal velocity. These are used to calculate vertical velocity, vertical eddy diffusivity, and mixed layer depth needed to solve the advection and diffusion equations (see below). Optionally, users may provide vertical eddy diffusivity if it is available [e.g., @usui_four-dimensional_2026]. For simulation of photosynthetic growth of phytoplankton, shortwave radiation. For regions covered by sea ice, sea-ice concentration. wind speed for gases such as dissolved oxygen and carbon dioxide. 
+At the minimum, **py-off-bgc** requires daily-mean 3D ocean temperature, salinity, and horizontal velocity. These are used to calculate vertical velocity, vertical eddy diffusivity, and mixed layer depth needed to solve the advection and diffusion equations. Optionally, users may provide vertical eddy diffusivity instead of parameterizing it. For simulation of photosynthetic growth of phytoplankton, 2D surface downwelling shortwave radiation is needed to calculate light penetration, which can be obtained from atmospheric reanalysis products at sub-daily temporal resolution. For simulation of air-sea gas exchange, 2D surface wind speed is needed, which can be provided either as a combination of zonal and meridional components or the absolute magnitude. For polar regions, 2D sea-ice concentration may be provided to account for the open-water fraction for light penetration and air-sea gas flux. 
 
 A current limitation of **py-off-bgc** is the lack of support for input data that employ non-uniform coordinate systems such as the curvilinear or unstructured horizontal grid as well as the sigma or isopycnal vertical grid. Such input data must be interpolated to a *regular* rectilinear z-coordinate system beforehand. A main trade-off is that fine-scale details on the tracer transport may be lost due to smoothing, while preserving broad-scale features. As ocean reanalysis products are usually provided on a regular grid to make themselves *analysis-ready*, **py-off-bgc** priortizes support for the standard regular grid products. 
 
-## Advection and diffusion schemes
-
-The tracer transport in **py-off-bgc** is driven by a 3D Total Variation Diminishing (TVD) advection scheme designed to maintain both mass conservation and gradient sharpness. To balance numerical stability with high-order accuracy, the solver employs a hybrid directional approach: a Van Leer limiter is applied horizontally to preserve mesoscale fronts and eddies, while a strictly diffusive MinMod limiter is applied vertically to suppress node-to-node numerical dispersion in thin layers. Furthermore, the flux-form advection incorporates a local volume divergence correction (Advective Form) to prevent artificial tracer accumulation when water compresses against solid boundaries. Because the model directly ingests collocated Arakawa A-grid reanalysis velocities, it utilizes a mask-aware spatial filter to eliminate grid-scale divergence artifacts prior to diagnosing vertical velocity via continuity, enforcing strict no-flux coastal boundaries and a rigid-lid sea floor.
-
-Vertical mixing is handled by an unconditionally stable implicit diffusion solver using the Thomas algorithm, executing immediately after the biological and air-sea flux updates to seamlessly homogenize surface layers. The physical mixing strength is governed by a dynamically parameterized vertical eddy diffusivity ($K_z$) array. Within the prescribed Mixed Layer Depth (MLD), $K_z$ is shaped by a K-Profile Parameterization (KPP)-style polynomial function ($6.75 \sigma (1-\sigma)^2$) to simulate intense wintertime convective overturning [@large_oceanic_1994]. Below the mixed layer, the model transitions to a Brunt-Väisälä frequency-dependent ($N^2$) stratification profile [@gargett_vertical_1984], ensuring physically realistic vertical blending across both open ocean and complex coastal topologies.
-
-## Biogeochemical models
-
-
 ## Initial and boundary conditions and restoring
 
-
+GLODAPv2
 
 # Benchmark results for the northwest Pacific
 
@@ -83,7 +86,7 @@ To demonstrate the simulation capability of **py-off-bgc**, we show the results 
 
 # Research impact statement
 
-Earlier versions of **py-off-bgc** were introduced to the global ocean science community at various venues, incluinding the SynObs & Ocean Co-design joint international workshop (August 2026 in Mutsu, Japan), the Oceanographic Society of Japan fall meeting (September 2026, Shinagawa, Japan), the international Digital Twins of the Ocean Summit (November 2026 in Yokohama, Japan), and the Xiamen Symposium on Marine Environmental Science (January 2027 in Xiamen, China). 
+Earlier versions of **py-off-bgc** were introduced to the global ocean science community at various venues, incluinding the SynObs & Ocean Co-design joint international workshop (August 2026 in Mutsu, Japan), the Oceanographic Society of Japan fall meeting (September 2026 in Shinagawa, Japan), the international Digital Twins of the Ocean Summit (November 2026 in Yokohama, Japan), and the Xiamen Symposium on Marine Environmental Science (January 2027 in Xiamen, China). 
 
 The benchmark results for the northwest Pacific shown above are reproducible using the JCOPE2M data which can be obtained upon request to [the JCOPE consortium](https://www.jamstec.go.jp/jcope/). We also provide a [demo](https://network.mobile.rakuten.co.jp/product/smartphone/moto-g37j/?l-id=product_top_moto-g37j) that can be run on standard laptops. Specifically, it conducts a one-year simulation using the NEMURO biogeochemical model driven by the Copernicus GOEPR ocean reanalysis[^2] and the ERA5 atmospheric reanalysis[^3]. In addition to these use cases, we provide configuration files for other existing ocean reanalysis products including FORA-JPN60 [@usui_four-dimensional_2026], BRAN2020 [@chamberlain_next_2021], and GLORYS12V1 [@jean-michel_copernicus_2021]. After downloading these publicly available datasets, users can run biogeochemical simulation with **py-off-bgc**, helping to expand the use cases of these physics-only ocean renalysis products.
 
