@@ -629,4 +629,4 @@ def calc_o2_flux_ti(
             kw_m_s = (0.251 * (wind[j, i]**2) * ti.math.pow(sc_o2 / 660.0, -0.5)) / 360000.0
             open_water = ti.max(0.0, 1.0 - ice[j, i])
             flux = kw_m_s * (o2_sat[j, i] - o2_3d[0, j, i]) * open_water
-            o2_3d[0, j, i] += ti.max(0.0, (flux / dz[j, i]) * dt)
+            o2_3d[0, j, i] = ti.max(0.0, o2_3d[0, j, i] + (flux / dz[j, i]) * dt)
