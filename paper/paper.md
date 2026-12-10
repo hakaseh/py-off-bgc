@@ -24,7 +24,9 @@ bibliography: paper.bib
 
 # Summary
 
-**Py-off-bgc** is a general framework for conducting three-dimensional numerical simulation of ocean biogeochemistry using prescribed seawater temperature, salinity, and horizontal velocity fields that can be derived from ocean reanalysis and forecast products. This offline approach allows independent biogeochemical model development without legacy Fortran coding, while permitting flexible coupling to any combination of forcing data and a biogeochemical model. Written entirely in Python and using state-of-the-art libraries, **py-off-bgc** is also made practical for students and early-career ocean professionals [@li_early_2025] interested in ocean biogeochemical modelling. As such, **py-off-bgc** contributes to both a *predicted* ocean and an *accessible* ocean we want by 2030 described by [the United Nations Decade of Ocean Science for Sustainable Development](https://oceandecade.org).
+**Py-off-bgc** is a general framework for conducting three-dimensional numerical simulation of ocean biogeochemistry using prescribed seawater temperature, salinity, and horizontal velocity fields that can be derived from ocean reanalysis and forecast products. This offline approach allows independent biogeochemical model development without legacy Fortran coding, while permitting flexible coupling to any combination of forcing data and a biogeochemical model. Written entirely in Python and using state-of-the-art libraries, **py-off-bgc** is also made practical for students and early-career ocean professionals [ECOPs; @li_early_2025] interested in ocean biogeochemical modelling. As such, **py-off-bgc** contributes to both a *predicted* ocean and an *accessible* ocean we want by 2030 envisaged by the UN Ocean Decade[^unod].
+
+[^unod]: The United Nations Decade of Ocean Science for Sustainable Development. https://oceandecade.org (Accessed on 10 DEC 2026)
 
 # Statement of need
 
@@ -34,15 +36,13 @@ Here we introduce **py-off-bgc**, a general framework that allows to run an ocea
 
 Another remarkable feature of **py-off-bgc** is that it is written entirely in Python, instead of Fortran as in nearly all existing numerical ocean models. Many students and early-career ocean professionals are more familiar with Python and other similar interpreted languages than compiled languages such as Fortran. Therefore, **py-off-bgc** may be a suitable software for getting started with ocean biogeochemical modelling and addressing research questions that require numerical experiments.
 
-
 # State of the field
 
 Most numerical ocean models include offline configurations for biogeochemistry, but they are limited to work only internally. To our knowledge, the only general offline framework built to work with any model is the transport matrix method [e.g., @khatiwala_computational_2007], but it requires a deep understanding of advanced linear algebra and computational mathematics to implement and use. In other words, there is no software that allows to simulate ocean biogeochemistry simply by providing the output of any ocean circulation model such as ocean reanalysis products which are becoming increasingly available [@balmaseda_ocean_2015]. **Py-off-bgc** is therefore designed with practicality in mind to provide a framework that enables offline biogeochemical simulation with a minimum requirement of daily-mean 3D fields of seawater temperature, salinity, and horizontal velocity in netCDF format.
 
-To our knowledge, the Operational Mercator Ocean biogeochemical global ocean analysis and forecast system at 1/4 degree[^1] is the only existing model that provides both the reanalysis and forecast of global ocean biogeochemistry. The system updates the reanalysis and 10-day prediction every day. Beyond this lead time, the SINTEX-F2bio system recently initiated an operational seasonal prediction of global sea surface chlorophyll-a and nitrate up to 7 months in advance which is updated monthly based on a 10-member ensemble [@doi_seasonal_2026]. Additionally, there are several regional systems providing reanalysis and sub-seasonal forecasts of ocean biogeochemistry [@fennel_advancing_2019]. However, the reanalysis and forecast products of ocean biogeochemistry and use cases of biogeochemical ocean observations are still significantly limited compared to their physical ocean counterparts. **Py-off-bgc** aims to contribute to the existing collection and advancing the operational capability of ocean biogeochemical modelling.
+To our knowledge, the Operational Mercator Ocean biogeochemical global ocean analysis and forecast system at 1/4 degree[^copernicus] is the only existing model that provides both the reanalysis and forecast of global ocean biogeochemistry. The system updates the reanalysis and 10-day prediction every day. Beyond this lead time, the SINTEX-F2bio system recently initiated an operational seasonal prediction of global sea surface chlorophyll-a and nitrate up to 7 months in advance which is updated monthly based on a 10-member ensemble [@doi_seasonal_2026]. Additionally, there are several regional systems providing reanalysis and sub-seasonal forecasts of ocean biogeochemistry [@fennel_advancing_2019]. However, the reanalysis and forecast products of ocean biogeochemistry and use cases of biogeochemical ocean observations are still significantly limited compared to their physical ocean counterparts. **Py-off-bgc** aims to contribute to the existing collection and advancing the operational capability of ocean biogeochemical modelling.
 
-[^1]: Global Ocean Biogeochemistry Analysis and Forecast. E.U. Copernicus Marine Service Information (CMEMS). Marine Data Store (MDS). DOI: 10.48670/moi-00015 (Accessed on 17 NOV 2026)
-
+[^copernicus]: Global Ocean Biogeochemistry Analysis and Forecast. E.U. Copernicus Marine Service Information (CMEMS). Marine Data Store (MDS). DOI: 10.48670/moi-00015 (Accessed on 17 NOV 2026)
 
 # Software design
 
@@ -50,9 +50,13 @@ To our knowledge, the Operational Mercator Ocean biogeochemical global ocean ana
 
 Nearly all numerical ocean models are written in Fortran, even though interpreted programming languages such as Python are more intuitive and becoming computationally competitive with compiled languages [@hafner_veros_2018]. This tradition can be a bottleneck in getting started with ocean modelling particularly for those who are trained in Python or similar modern languages. **Py-off-bgc** is written solely in Python to make it accessible to students and ECOPs who are more familiar with Python than Fortran. A major advantage of Python is the availability of software libraries that can be easily adapted and updated. In particular, **py-off-bgc** uses the following Python libraries for making it competitive and practical:
 
-* `Taichi` for acceleration of computing to be compatible with Fortran and enabling GPU computing. It also supports automatic differentiation, which can be used for parameter tuning and data assimilation.
-* `Xarray` for facilitating I/O of daily 3D ocean data.
-* `YAML` for readability of configuration files.
+* Taichi[^taichi] for acceleration of computing to be compatible with Fortran and enabling GPU computing. It also supports automatic differentiation, which can be used for parameter tuning and data assimilation.
+* Xarray[^xarray] for facilitating I/O of daily 3D ocean data.
+* YAML[^yaml] for readability of configuration files.
+
+[^taichi]: Taichi Lang. https://pypi.org/project/taichi/ (Accessed on 10 DEC 2026)
+[^xarray]: Xarray. https://xarray.dev/ (Accessed on 10 DEC 2026)
+[^yaml]: YAML Ain't Markup Language. https://yaml.org/ (Accessed on 10 DEC 2026)
 
 ## Governing equations
 
@@ -60,9 +64,11 @@ The governing equations for biogeochemical tracers consist of three terms: advec
 
 ### Advection and diffusion schemes
 
-Advection in **py-off-bgc** is solved by a 3D Total Variation Diminishing (TVD) scheme designed to maintain both mass conservation and gradient sharpness. To balance numerical stability with high-order accuracy, the solver employs a hybrid directional approach: a Van Leer limiter is applied horizontally to preserve mesoscale fronts and eddies, while a strictly diffusive MinMod limiter is applied vertically to suppress node-to-node numerical dispersion in thin layers. Furthermore, the flux-form advection incorporates a local volume divergence correction (Advective Form) to prevent artificial tracer accumulation when water compresses against solid boundaries. Because the model directly ingests collocated Arakawa A-grid reanalysis velocities, it utilizes a mask-aware spatial filter to eliminate grid-scale divergence artifacts prior to diagnosing vertical velocity via continuity, enforcing strict no-flux coastal boundaries and a rigid-lid sea floor.
+### Advection and diffusion schemes
 
-Diffusion is handled by an unconditionally stable implicit solver using the Thomas algorithm. The physical mixing strength is governed by a dynamically parameterized vertical eddy diffusivity ($K_z$) array. Within the prescribed Mixed Layer Depth (MLD), $K_z$ is shaped by a K-Profile Parameterization (KPP)-style polynomial function ($6.75 \sigma (1-\sigma)^2$) to simulate intense wintertime convective overturning [@large_oceanic_1994]. Below the mixed layer, the model transitions to a Brunt-Väisälä frequency-dependent ($N^2$) stratification profile [@gargett_vertical_1984], ensuring physically realistic vertical blending across both open ocean and complex coastal topologies.
+Advection in **py-off-bgc** is solved using an explicit 3D Total Variation Diminishing (TVD) scheme designed to preserve gradient sharpness while preventing spurious oscillations. To balance numerical stability with second-order accuracy, the solver employs a directional hybrid limiter approach: a Van Leer flux limiter is applied horizontally to preserve mesoscale fronts and eddies, while a more diffusive MinMod limiter is applied vertically to suppress grid-scale dispersion across thin vertical layers. Interfacial fluxes are computed in conservative flux form and paired with a local velocity-divergence correction (advective form) to preserve tracer constancy and prevent artificial concentration spikes or dilution where residual divergence occurs near solid boundaries. Because the model ingests collocated Arakawa A-grid reanalysis velocities, it applies a mask-aware spatial filter to suppress grid-scale divergence artifacts prior to diagnosing vertical velocity via continuity, enforcing zero-flux coastal and bottom boundaries alongside a rigid-lid sea surface ($w = 0$ at $z = 0$). Explicit horizontal eddy diffusion is omitted, relying instead on the scale-selective numerical dissipation of the TVD flux limiters.
+
+Vertical turbulent diffusion is solved via an unconditionally stable, fully implicit (backward Euler) scheme using a column-parallel Thomas algorithm, enforcing zero-flux Neumann boundary conditions at both the sea surface and the local sea floor. Physical mixing strength is governed by a dynamically parameterized vertical eddy diffusivity ($K_z$) array interpolated onto layer interfaces. Within the prescribed mixed layer depth (MLD), $K_z$ is shaped by a normalized K-Profile Parameterization (KPP)-style cubic function, $6.75\,\sigma(1-\sigma)^2$ with normalized depth $\sigma = |z| / \text{MLD} \in [0, 1]$ [@large_oceanic_1994], representing upper-ocean boundary-layer turbulence including deep wintertime overturning. Below the mixed layer, $K_z$ transitions to a stratification-dependent interior profile scaled by the Brunt–Väisälä frequency ($N^2$) [@gargett_vertical_1984], providing physically realistic vertical mixing across both open-ocean water columns and complex coastal bathymetry.
 
 ### Biogeochemical models
 
@@ -74,9 +80,9 @@ At the minimum, **py-off-bgc** requires daily-mean 3D ocean temperature, salinit
 
 A current limitation of **py-off-bgc** is the lack of support for input data that employ non-uniform coordinate systems such as the curvilinear or unstructured horizontal grid as well as the sigma or isopycnal vertical grid. Such input data must be interpolated to a *regular* rectilinear z-coordinate system beforehand. A main trade-off is that fine-scale details on the tracer transport may be lost due to smoothing, while preserving broad-scale features. As ocean reanalysis products are usually provided on a regular grid to make themselves *analysis-ready*, **py-off-bgc** priortizes support for the standard regular grid products. 
 
-## Initial and boundary conditions and restoring
+## Initial conditions and boundary restoring
 
-GLODAPv2
+Default initial concentrations of macronutrients (nitrate, phosphate, and silicate), dissolved oxygen, dissolved inorganic carbon, and total alkalinity are set to annual climatology of GLODAPv2.2016b [@lauvset_new_2016], whereas all other tracers (organic matter) are set to an arbitrarily small value (0.01 mmol/m$^3$) throughout the model domain. The domain lateral edges act as open boundaries buffered by a Newtonian restoring sponge layer. To prevent unphysical accumulation or depletion of simulated tracers along the lateral, coastal, and bottom boundaries, relaxation toward climatology is applied with restoring timescales of user choice.
 
 # Benchmark results for the northwest Pacific
 
@@ -88,11 +94,11 @@ To demonstrate the simulation capability of **py-off-bgc**, we show the results 
 
 Earlier versions of **py-off-bgc** were introduced to the global ocean science community at various venues, incluinding the SynObs & Ocean Co-design joint international workshop (August 2026 in Mutsu, Japan), the Oceanographic Society of Japan fall meeting (September 2026 in Shinagawa, Japan), the international Digital Twins of the Ocean Summit (November 2026 in Yokohama, Japan), and the Xiamen Symposium on Marine Environmental Science (January 2027 in Xiamen, China). 
 
-The benchmark results for the northwest Pacific shown above are reproducible using the JCOPE2M data which can be obtained upon request to [the JCOPE consortium](https://www.jamstec.go.jp/jcope/). We also provide a [demo](https://network.mobile.rakuten.co.jp/product/smartphone/moto-g37j/?l-id=product_top_moto-g37j) that can be run on standard laptops. Specifically, it conducts a one-year simulation using the NEMURO biogeochemical model driven by the Copernicus GOEPR ocean reanalysis[^2] and the ERA5 atmospheric reanalysis[^3]. In addition to these use cases, we provide configuration files for other existing ocean reanalysis products including FORA-JPN60 [@usui_four-dimensional_2026], BRAN2020 [@chamberlain_next_2021], and GLORYS12V1 [@jean-michel_copernicus_2021]. After downloading these publicly available datasets, users can run biogeochemical simulation with **py-off-bgc**, helping to expand the use cases of these physics-only ocean renalysis products.
+The benchmark results shown above are reproducible after obtaining the neccesary input forcing data[^jcope]. We also provide a [demo](https://network.mobile.rakuten.co.jp/product/smartphone/moto-g37j/?l-id=product_top_moto-g37j) that can be run on standard laptops. Specifically, it conducts a one-year simulation using the NEMURO biogeochemical model driven by the Copernicus GOEPR ocean reanalysis[^goepr] and the ERA5 atmospheric reanalysis[^era5]. In addition to these use cases, we provide configuration files for other existing ocean reanalysis products including FORA-JPN60 [@usui_four-dimensional_2026], BRAN2020 [@chamberlain_next_2021], and GLORYS12V1 [@jean-michel_copernicus_2021]. After downloading these publicly available datasets, users can run biogeochemical simulation with **py-off-bgc**, helping to expand the use cases of these physics-only ocean renalysis products.
 
-[^2]: Global Ocean Ensemble Physics Reanalysis. E.U. Copernicus Marine Service Information (CMEMS). Marine Data Store (MDS). DOI: 10.48670/moi-00024 (Accessed on 10 DEC 2026)
-
-[^3]: Copernicus Climate Change Service (2023): ERA5 hourly data on single levels from 1940 to present. Copernicus Climate Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.adbb2d47 (Accessed on 10 DEC 2026)
+[^jcope]: The JCOPE2M data can be obtained upon request to [the JCOPE consortium](https://www.jamstec.go.jp/jcope/), whereas JRA55-do v1.6.0 is available on [input4MIPs](https://climate.mri-jma.go.jp/pub/ocean/JRA55-do/).
+[^goepr]: Global Ocean Ensemble Physics Reanalysis. E.U. Copernicus Marine Service Information (CMEMS). Marine Data Store (MDS). DOI: 10.48670/moi-00024 (Accessed on 10 DEC 2026)
+[^era5]: Copernicus Climate Change Service (2023): ERA5 hourly data on single levels from 1940 to present. Copernicus Climate Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.adbb2d47 (Accessed on 10 DEC 2026)
 
 # AI usage disclosure
 
@@ -100,7 +106,9 @@ Gemini was used for enhancing code writing, while we verified its accuracy throu
 
 # Acknowledgements
 
-We thank Hidehiro Fujio for computational assistance for the APL server *Oyashio* and Ruochao Zhang for the operation of JCOPE2M. This work was supported by JSPS KAKENHI Grant Number JP24H02226 and contributes to the *K Program* [Smart Sensing Project](https://www.jamstec.go.jp/smartsensing/j/).
+We thank Hidehiro Fujio for computational assistance for the APL server *Oyashio* and Ruochao Zhang for the operation of JCOPE2M. This work was supported by JSPS KAKENHI Grant Number JP24H02226 and contributes to the K-Program Smart Sensing Project[^smart].
+
+[^smart]: Development of technologies for continuous monitoring from the sea surface to the seabed and automatic identification of underwater sound sources. https://www.jamstec.go.jp/smartsensing/j/ (Accessed on 10 DEC 2026)
 
 # References
 
