@@ -64,37 +64,33 @@ def apply_sinking_ti(
 ):
     """
     1D Upwind Vertical Sinking with Adaptive Sub-stepping.
-    Retains sinking particles on shallow shelves (<= 120 m) for benthic recycling,
-    with smooth transition to deep-seafloor sediment burial (> 200 m).
     """
+    # Convert speed: m/day -> m/s
     w_s = w_sink / 86400.0
-
+    
     if w_s > 0.0:
-        dt_safe = (min_dz / ti.max(w_s, 1e-12)) * 0.9
+        # Calculate safe sub-step (Max distance per step = 90% of thinnest cell)
+        dt_safe = (min_dz / ti.max(w_s, 1e-12)) * 0.9 
         n_steps = ti.max(1, ti.cast(ti.ceil(dt / dt_safe), ti.i32))
         dt_sub = dt / float(n_steps)
         nz, ny, nx = tracer.shape
-
+        
+        # Parallelize across the 2D surface
         for j, i in ti.ndrange(ny, nx):
             if dz[0, j, i] > 1e-6:
+                # Execute the CFL-safe sub-steps
                 for step in range(n_steps):
+                    # Surface flux is always 0 (no atmospheric influx of organic matter)
                     flux_in = 0.0
-                    col_depth = 0.0
+                    # Iterate top-to-bottom
                     for k in range(nz):
-                        h = dz[k, j, i]
-                        if h < 1e-6:
+                        if dz[k, j, i] < 1e-6:
                             break
-                        col_depth += h
-                        is_bottom = (k == nz - 1) or (dz[k + 1, j, i] < 1e-6)
-
+                        # Calculate flux leaving the bottom of this cell
                         flux_out = w_s * tracer[k, j, i]
-                        if is_bottom:
-                            # Shallow shelf (<= 120 m): burial_frac = 0.0 (full benthic retention/remineralization)
-                            # Shelf break (120..200 m): linear ramp from 0.0 -> 1.0
-                            # Deep slope & abyss (>= 200 m): burial_frac = 1.0 (sediment burial, no canyon traps)
-                            burial_frac = ti.min(1.0, ti.max(0.0, (col_depth - 120.0) / 80.0))
-                            flux_out = burial_frac * flux_out
-
-                        trend = (flux_in - flux_out) / h
+                        # Change in concentration
+                        trend = (flux_in - flux_out) / dz[k, j, i] 
+                        # Update the cell in-place (safely clamped to 0)
                         tracer[k, j, i] = ti.max(0.0, tracer[k, j, i] + trend * dt_sub)
+                        # The flux leaving this cell becomes the flux entering the next cell down!
                         flux_in = flux_out
