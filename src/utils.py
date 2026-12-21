@@ -48,7 +48,7 @@ def dims_ds(ds, cfg):
 
     return ds
 
-def slice_ds(ds, cfg):    
+def slice_ds(ds, cfg, slice_time: bool = True):    
     # Extract bounds from config
     lon0, lon1 = cfg['LON_BOUNDS']
     lat0, lat1 = cfg['LAT_BOUNDS']
@@ -63,11 +63,11 @@ def slice_ds(ds, cfg):
         sel_kwargs["lat"] = slice(lat0, lat1)
     if "depth" in ds.dims:
         sel_kwargs["depth"] = slice(dep0, dep1)
-    if "time" in ds.dims:
+    if slice_time and "time" in ds.dims:
         sel_kwargs["time"] = slice(date0, date1)
         
     # Apply subset
     if sel_kwargs:
         ds = ds.sel(**sel_kwargs)
-        
+            
     return ds

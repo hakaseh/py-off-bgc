@@ -3,239 +3,61 @@ import numpy as np
 import os
 import sys
 import yaml
-import copernicusmarine
-import cdsapi
 import pandas as pd
-import io
-import requests
 from src.utils import dims_ds,slice_ds
-from src.climatology import generate_restoring_climatology
 
 # Main program
-def download_input(cfg, run_name):
-
-    ocean_source = cfg["OCEAN_SOURCE"]
-    atmos_source = cfg["ATMOS_SOURCE"]
-    ref_ocean = cfg["REF_OCEAN"]
-    var_ocean = cfg["VAR_OCEAN"]
-    lon0, lon1 = cfg['LON_BOUNDS']
-    lat0, lat1 = cfg['LAT_BOUNDS']
-    dep0, dep1 = cfg['DEPTH_BOUNDS']
-    date0, date1 = cfg['DATE_BOUNDS']
-
-    if lon0 >= lon1:
-        sys.exit(f"❌ ERROR: {cfg['LON_BOUNDS']} is not in an increasing order.")
-    elif lat0 >= lat1:
-        sys.exit(f"❌ ERROR: {cfg['LAT_BOUNDS']} is not in an increasing order.")
-    elif dep0 >= dep1:
-        sys.exit(f"❌ ERROR: {cfg['DEPTH_BOUNDS']} is not in an increasing order.")
-    # date0 and date1 can be identical (one day simulation)
-    elif date0 > date1:
-        sys.exit(f"❌ ERROR: {cfg['DATE_BOUNDS']} is not in an increasing order.")
-
-
-    lat_range = slice(lat0, lat1)
-    lon_range = slice(lon0, lon1)
-    depth_range = slice(dep0, dep1)
-    time_range = slice(date0, date1)
-
-    if ocean_source is not None:
-        # Specify the source data ID and variables
-        if ocean_source == "copernicus_glorys12v1":
-            id_data = "cmems_mod_glo_phy_my_0.083deg_P1D-m"
-            list_3d = ["thetao", "so", "uo", "vo"]
-            list_2d = ["siconc"]
-        elif ocean_source == "copernicus_goepr":
-            id_data = "cmems_mod_glo_phy-mnstd_my_0.25deg_P1D-m"
-            list_3d = ["thetao_mean", "so_mean", "uo_mean", "vo_mean"]
-            list_2d = ["siconc_mean"]
-        else:
-            sys.exit(f"❌ ERROR: OCEAN_SOURCE: {cfg['OCEAN_SOURCE']} is not supported. See config/README.md for the list of supported sources.")
-     
-        # Loop over the 3D variables
-        for i in range(len(list_3d)):
-            fname = f"input/{run_name}/{ocean_source}_{list_3d[i]}_{date0}-{date1}.nc"            
-            if not os.path.exists(fname):
-                ds = copernicusmarine.open_dataset(
-                    dataset_id = id_data, 
-                    variables = [list_3d[i]],
-                    minimum_longitude = lon0,
-                    maximum_longitude = lon1,
-                    minimum_latitude = lat0,
-                    maximum_latitude = lat1,
-                    minimum_depth = dep0,
-                    maximum_depth = dep1,
-                    start_datetime = date0,
-                    end_datetime = date1
-                )
-                # no need slice_ds as already done above
-                ds = dims_ds(ds, cfg)
-                ds.to_netcdf(fname)
-                print(f"Saved: {fname}")
-            else:
-                print(f"{fname} already exists. skipped.")
-
-            if i == 0:
-                # store the reference grid
-                ds_ref = xr.open_dataset(fname)
-
-        # Loop over the 2D variables (e.g., sea ice concentration)
-        for i in range(len(list_2d)):
-            fname = f"input/{run_name}/{ocean_source}_{list_2d[i]}_{date0}-{date1}.nc"
-            if not os.path.exists(fname):
-                ds = copernicusmarine.open_dataset(
-                    dataset_id = id_data, 
-                    variables = [list_2d[i]],
-                    minimum_longitude = lon0,
-                    maximum_longitude = lon1,
-                    minimum_latitude = lat0,
-                    maximum_latitude = lat1,
-                    start_datetime = date0,
-                    end_datetime = date1
-                )
-                # no need slice_ds as already done above
-                ds = dims_ds(ds, cfg)
-                ds.to_netcdf(fname)
-                print(f"Saved: {fname}")
-            else:
-                print(f"{fname} already exists. skipped.")                
-
-    # Use the existing ocean data for atmos interpolation
-    else:
-        # load the reference ocean input data (to which the atmos data are interpolated)
-        ds_ref = xr.open_dataset(ref_ocean)
-        ds_ref = dims_ds(ds_ref, cfg)
-        ds_ref = slice_ds(ds_ref, cfg)
-
-    if atmos_source is not None:
-            
-        if atmos_source == "cds_era5":
-            final_fname = f"input/{run_name}/{atmos_source}_{date0}-{date1}.nc"
-            
-            # 1. Automatically generate a list of months covering your date range
-            periods = pd.period_range(start=date0, end=date1, freq='M')
-            
-            c = cdsapi.Client()
-            #north, south = max(lat0, lat1), min(lat0, lat1)
-            #west, east = min(lon0, lon1), max(lon0, lon1)
-            
-            raw_files = []
-            
-            # 2. Loop through each month and download wind and solar separately
-            for p in periods:
-                m_start = max(pd.to_datetime(date0), p.start_time).strftime('%Y-%m-%d')
-                m_end = min(pd.to_datetime(date1), p.end_time).strftime('%Y-%m-%d')
-                
-                raw_wind_fname = f"input/{run_name}/{atmos_source}_wind_{m_start}_to_{m_end}.nc"
-                raw_solar_fname = f"input/{run_name}/{atmos_source}_solar_{m_start}_to_{m_end}.nc"
-                                
-                # --- DOWNLOAD WIND (Instantaneous) ---
-                if not os.path.exists(raw_wind_fname):
-                    print(f"Downloading ERA5 Wind for {m_start} to {m_end}...")
-                    # 1. Send the request WITHOUT a target filename
-                    result = c.retrieve(
-                        'reanalysis-era5-single-levels',
-                        {
-                            'product_type': 'reanalysis',
-                            'variable': [
-                                '10m_u_component_of_wind', 
-                                '10m_v_component_of_wind', 
-                            ],
-                            'date': f"{m_start}/{m_end}",
-                            'time': [f"{str(h).zfill(2)}:00" for h in range(24)],
-                            'area': [lat1, lon0, lat0, lon1],
-                            'format': 'netcdf',
-                        }
-                    )
-
-                    # 2. Fetch the data payload from the provided URL directly into RAM
-                    response = requests.get(result.location)
-
-                    # 3. Load the in-memory bytes into an Xarray Dataset
-                    ds_wind = xr.open_dataset(io.BytesIO(response.content), engine='h5netcdf')
-                    # no need slice_ds as already done above
-                    ds_wind = dims_ds(ds_wind, cfg)
-                    ds_wind = resample_regrid(ds_wind, ds_ref)
-                    ds_wind.to_netcdf(raw_wind_fname)
-                else:
-                    print(f"Raw wind file {raw_wind_fname} already exists. Skipping.")
-
-                # --- DOWNLOAD SOLAR (Averaged Flux) ---
-                if not os.path.exists(raw_solar_fname):
-                    print(f"Downloading ERA5 Solar for {m_start} to {m_end}...")
-                    # 1. Send the request WITHOUT a target filename
-                    result = c.retrieve(
-                        'reanalysis-era5-single-levels',
-                        {
-                            'product_type': 'reanalysis',
-                            'variable': [
-                                'mean_surface_downward_short_wave_radiation_flux'
-                            ],
-                            'date': f"{m_start}/{m_end}",
-                            'time': [f"{str(h).zfill(2)}:00" for h in range(24)],
-                            'area': [lat1, lon0, lat0, lon1],
-                            'format': 'netcdf',
-                        }
-                    )
-
-                    # 2. Fetch the data payload from the provided URL directly into RAM
-                    response = requests.get(result.location)
-
-                    # 3. Load the in-memory bytes into an Xarray Dataset
-                    ds_solar = xr.open_dataset(io.BytesIO(response.content), engine='h5netcdf')
-                    # no need slice_ds as already done above
-                    ds_solar = dims_ds(ds_solar, cfg)
-                    ds_solar = resample_regrid(ds_solar, ds_ref)
-                    ds_solar.to_netcdf(raw_solar_fname)
-                else:
-                    print(f"Raw solar file {raw_solar_fname} already exists. Skipping.")
-
-
 def generate_climatology(cfg, run_name):
-    glodap_dir = cfg.get('GLODAP_DIR')
-    if not glodap_dir:
-        print("No GLODAP_DIR specified. Skipping climatology generation.")
-        return
 
-    clim_out_path = f"input/{run_name}/bgc_climatology_{run_name}.nc"
-    if not os.path.exists(clim_out_path):
-        print("\nGenerating BGC climatology from GLODAP...")
-        # Load one time step to get depth, lat, lon
-        ds_ref = xr.open_dataset(cfg['REF_OCEAN'])[cfg['VAR_OCEAN']]
-        ds_ref = dims_ds(ds_ref, cfg)
-        ds_ref = ds_ref.isel(time=0).squeeze()
-        ds_ref = slice_ds(ds_ref, cfg)
-        
-        # Generate the climatology
-        ds_clim = generate_restoring_climatology(ds_ref, glodap_dir)
-        
-        # Before saving, force 'time' to be a 1D dimension of length 1 
-        # instead of a 0D scalar so that visualization tools don't crash.
-        ds_clim = ds_clim.expand_dims('time')
+    # Load one time step to get depth, lat, lon from the temperature data
+    da_ref = xr.open_mfdataset(cfg["FORCING"]["T"]["FILE"])[cfg["FORCING"]["T"]["NAME"]]
+    da_ref = dims_ds(da_ref, cfg)
+    da_ref = da_ref.isel(time=0).squeeze()
+    da_ref = slice_ds(da_ref, cfg)
+    target_mask = da_ref.notnull()
 
-        # Cast all variables from double (float64) to single (float32) precision
-        ds_clim = ds_clim.astype("float32")
+    source_clim = cfg.get("SOURCE_CLIMATOLOGY") or {}
+    
+    for var_key, var_cfg in source_clim.items():
+        src_file = var_cfg["FILE"]
+        src_name = var_cfg["NAME"]
+        out_var = var_key.lower()  # e.g., "NITRATE" -> "nitrate"
+        print(f"Processing {var_key} (out='{out_var}') from {src_file} [var='{src_name}']...")
+        clim_out_path = f"input/{run_name}/{out_var}_climatology_{run_name}.nc"
+        if os.path.exists(clim_out_path):
+            print(
+                f"{clim_out_path} already exists. If you want to create a new climatology, "
+                "please delete it and re-run prep.py..."
+            )
+            continue
 
-        # Save it to the input directory
-        ds_clim.to_netcdf(clim_out_path)
-        print(f"Saved static climatology to: {clim_out_path}")    
-    else:
-        print(f"{clim_out_path} already exits. Skipping.")                              
+        with xr.open_dataset(src_file) as ds_src:
+            da_in = dims_ds(ds_src[src_name], cfg)
 
+        da_filled = da_in.interpolate_na(dim="lon", method="nearest", fill_value="extrapolate")
+        da_filled = da_filled.interpolate_na(dim="lat", method="nearest", fill_value="extrapolate")
 
-# Resample/Regrid
-def resample_regrid(ds,ds_ref):
-    ds = ds.resample(time="1D").mean()
-    ds = ds.interp_like(ds_ref.isel(depth=0,time=0).squeeze())
-    return ds
+        da_regridded = da_filled.interp_like(da_ref)
+        da_regridded = da_regridded.ffill(dim="depth")
+        da_regridded = da_regridded.clip(min=0.0)
+        da_masked = da_regridded.where(target_mask)
 
+        # If the source variable already has 'time' (e.g., 12 months from WOA2023), keep it.
+        # Otherwise (e.g., GLODAP), add a length-1 'time' dimension.
+        if "time" not in da_masked.dims:
+            da_masked = da_masked.expand_dims("time")
+
+        ds_clim_out = xr.Dataset({out_var: da_masked.astype("float32")})
+        ds_clim_out.attrs["source_file"] = src_file
+        ds_clim_out.to_netcdf(clim_out_path)
+        print(f"Saved climatology to: {clim_out_path}")
 
 # ==========================================
 # COMMAND LINE INTERFACE
 # ==========================================
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python prep_atmos.py <path_to_config.yaml>")
+        print("Usage: python prep.py <path_to_config.yaml>")
         sys.exit(1)
 
     config_file_path = sys.argv[1]
@@ -255,5 +77,4 @@ if __name__ == "__main__":
     os.makedirs(f"input/{run_name}", exist_ok=True)
 
     # Run the program
-    download_input(cfg, run_name)
     generate_climatology(cfg, run_name)

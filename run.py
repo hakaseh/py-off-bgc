@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 import xarray as xr
 import taichi as ti
-from src.utils import dims_ds,slice_ds
+from src.utils import dims_ds, slice_ds
 from src.simulator import OfflineSimulator
 
 def _load_local_var(filepath, varname):
@@ -117,9 +117,11 @@ def run_simulation(cfg, config_file_path, run_name):
             datasets[var_key] = slice_ds(ds_dimmed, cfg)
         except Exception as e:
             raise ValueError(f"Failed to slice {var_key}. Check if bounds exist in data. Error: {e}")
-            
-    # 2.5 ALIGN OCEAN VELOCITIES ('U', 'V') TO TEMPERATURE ('T') GRID
+    # this is the sliced reference dataset used for interpolation and benchmarking.
     ref_ocean = datasets.get('T')
+    # at least three grid cells are required along each of lon, lat, and depth
+    print(f"Sliced dimension sizes are: {ref_ocean.sizes}")
+    # 2.5 ALIGN OCEAN VELOCITIES ('U', 'V') TO TEMPERATURE ('T') GRID
     for vel_var in ['U', 'V']:
         ds_vel = datasets.get(vel_var)
         # Convert cm/s -> m/s when units say cm/s (or values clearly look like cm/s)
@@ -217,21 +219,57 @@ def run_simulation(cfg, config_file_path, run_name):
                 
                 # Force time alignment to fix 00:00 vs 12:00 offsets
                 #ds_atm['time'] = ref_ocean['time']
-                
+
                 # Spatial Check
                 if ds_atm.sizes['lat'] != ref_ocean.sizes['lat'] or ds_atm.sizes['lon'] != ref_ocean.sizes['lon']:
                     print(f"Spatial mismatch in {var}: Interpolating to ocean grid...")
-                    ds_atm = ds_atm.interp(lat=ref_ocean.lat, lon=ref_ocean.lon, method='linear'
-                                          ).ffill(dim="lat").bfill(dim="lat").ffill(dim="lon").bfill(dim="lon")
+                    interp_kwargs = {}
+                    for dim, ref_coord in (("lat", ref_ocean.lat), ("lon", ref_ocean.lon)):
+                        if dim in ds_atm.dims:
+                            interp_kwargs[dim] = ref_coord
+
+                    if ("lat" in ds_atm.dims and ds_atm.sizes["lat"] < 2) or (
+                        "lon" in ds_atm.dims and ds_atm.sizes["lon"] < 2
+                    ):
+                        method = "nearest"
+                    else:
+                        method = "linear"
+
+                    ds_atm = ds_atm.interp(
+                        **interp_kwargs, method=method
+                    ).ffill(dim="lat").bfill(dim="lat").ffill(dim="lon").bfill(dim="lon")
+
+                    if var == "ICE":
+                        ds_atm = ds_atm.fillna(0.0)
                 datasets[var] = ds_atm
     
-    # BGC Inputs (remove time dimension via suqeeze())
-    if cfg['CLIM_FILE']:
-        ds_clim = xr.open_dataset(cfg['CLIM_FILE']).squeeze()
-        ds_clim = dims_ds(ds_clim, cfg)
-        ds_clim = slice_ds(ds_clim, cfg)
-    else: 
-        ds_clim = None
+    # Climatology and restart
+    
+    clim_cfg = cfg.get("CLIMATOLOGY") or {}
+    clim_dict = {}
+    
+    for var_key, var_cfg in clim_cfg.items():
+        if not var_cfg:
+            continue
+        var_name = var_key.lower()
+        src_file = var_cfg["FILE"]
+        src_var_name = var_cfg["NAME"]
+    
+        if os.path.exists(src_file):
+            ds_var = xr.open_dataset(src_file)
+            ds_var = dims_ds(ds_var, cfg)
+            ds_var = slice_ds(ds_var, cfg, slice_time=False)
+            if src_var_name in ds_var:
+                clim_dict[var_name] = ds_var[src_var_name]
+            else:
+                raise KeyError(
+                    f"Variable '{src_var_name}' not found in '{src_file}' for '{var_key}'."
+                )
+        else:
+            print(f"Warning: climatology file not found for {var_key} at {src_file}")
+    
+    ds_clim = clim_dict if clim_dict else None
+        
     if cfg['RESTART_FILE']:
         ds_restart = xr.open_dataset(cfg['RESTART_FILE']).squeeze() 
         ds_restart = dims_ds(ds_restart, cfg)

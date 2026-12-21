@@ -1,21 +1,26 @@
 # Variables used in all programs
-LON_BOUNDS: [115, 155]
-LAT_BOUNDS: [15, 55]
+LON_BOUNDS: [117, 150]
+LAT_BOUNDS: [17, 50]
 DEPTH_BOUNDS: [0, 100000]
 DATE_BOUNDS: ["20180101", "20191231"]
 
 # Variables used in prep.py
-OCEAN_SOURCE: null
-ATMOS_SOURCE: null
-REF_OCEAN: "input/JCOPE2M/best_estimate/T_19930101.nc"
-VAR_OCEAN: "TT"
-GLODAP_DIR: "climatology/GLODAPv2.2016b"
+SOURCE_CLIMATOLOGY:
+  NITRATE:
+    FILE: "climatology/woa2023_monthly_bgc_mmol_m3.nc"
+    NAME: "nitrate"
+  SILICATE:
+    FILE: "climatology/woa2023_monthly_bgc_mmol_m3.nc"
+    NAME: "silicate"
+  OXYGEN:
+    FILE: "climatology/woa2023_monthly_bgc_mmol_m3.nc"
+    NAME: "oxygen"
 
 # Variables used in run.py
 BGC_MODEL: "NEMURO"
 DT_SEC: 600.0
 USE_GPU: false
-CPU_THREADS: null
+CPU_THREADS: 48
 
 FORCING:
   T:
@@ -58,11 +63,21 @@ FORCING:
     SAVE: true
 
 NUM_UV_FILTER: 4
-SPONGE_WIDTH: 10
+SPONGE_WIDTH: 12
 TAU_LATERAL: 2592000
-TAU_BOTTOM: 2592000
-TAU_COAST: 2592000
+TAU_BOTTOM: 31536000
+TAU_COAST: 31536000
 IS_GLOBAL: false
 
-RESTART_FILE: null #"output/jcope2m-joss/NEMURO/output_jcope2m-joss_NEMURO_20191231.nc"
-CLIM_FILE: "input/jcope2m-joss/bgc_climatology_jcope2m-joss.nc"
+RESTART_FILE: null
+
+CLIMATOLOGY:
+  NITRATE:
+    FILE: "input/jcope2m-joss/nitrate_climatology_jcope2m-joss.nc"
+    NAME: "nitrate"
+  SILICATE:
+    FILE: "input/jcope2m-joss/silicate_climatology_jcope2m-joss.nc"
+    NAME: "silicate"
+  OXYGEN:
+    FILE: "input/jcope2m-joss/oxygen_climatology_jcope2m-joss.nc"
+    NAME: "oxygen"

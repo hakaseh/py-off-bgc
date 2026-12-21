@@ -1,7 +1,9 @@
 import numpy as np
 import taichi as ti
+import xarray as xr
 from abc import ABC, abstractmethod
-from .utils import apply_sinking_ti, GLODAP_MAP
+from .utils import apply_sinking_ti
+
 
 class BaseBGCModel(ABC):
     def __init__(self, nz, ny, nx, water_mask):
@@ -18,9 +20,16 @@ class BaseBGCModel(ABC):
             for n in self.names
         }
 
+    def _to_3d_array(self, obj) -> np.ndarray:
+        """Convert a DataArray or Dataset variable to a 3D numpy array (using t=0 if time exists)."""
+        da = obj[next(iter(obj.data_vars))] if isinstance(obj, xr.Dataset) else obj
+        if "time" in da.dims:
+            da = da.isel(time=0)
+        return np.nan_to_num(da.values)
+
     def initialize(self, ds_restart=None, ds_clim=None):
-        """Universal Initialization from prepared xarray Datasets -> uploads once to GPU."""
-        if ds_restart is None and ds_clim is None:
+        """Universal Initialization from restart or per-variable climatology -> uploads once to GPU."""
+        if ds_restart is None and not ds_clim:
             raise ValueError("Initialization Error: Provide either ds_restart or ds_clim.")
 
         if ds_restart is not None:
@@ -34,12 +43,11 @@ class BaseBGCModel(ABC):
                     arr = np.where(self.water_mask, 0.01, 0.0).astype(np.float32)
                 self.tracers[name].from_numpy(arr)
         else:
-            print("  [Init] Initializing from Climatology Dataset")
+            print("  [Init] Initializing from Climatology")
             for name in self.names:
-                clim_var = GLODAP_MAP.get(name, name)
-                if clim_var in ds_clim:
-                    print(f"    -> Loading '{name}' (from '{clim_var}')")
-                    data = np.nan_to_num(ds_clim[clim_var].values)
+                if name in ds_clim:
+                    print(f"    -> Loading '{name}'")
+                    data = self._to_3d_array(ds_clim[name])
                     arr = np.where(self.water_mask, data, 0.0).astype(np.float32)
                 else:
                     print(f"    -> '{name}' not in climatology. Seeding with 0.01.")
