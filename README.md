@@ -4,29 +4,32 @@
 
 ## 🚀 Getting Started
 
-* py-off-bgc requires that the version of your Python is compatible with Taichi. Check the Python version associated with the latest release of Taichi from [here](https://pypi.org/project/taichi/#files) and make sure to use that version of below for the installation of py-off-bgc.
-
-### Installation
-
-* Download py-off-bgc using Git.
+### Download py-off-bgc
 ```
 git clone https://github.com/hakaseh/py-off-bgc.git
+```
+### Go to the root directory of py-off-bgc
+```
 cd py-off-bgc
 ```
-
-* Create a Python environment for py-off-bgc using Pip.
+### Create a virtual environment
 ```
-python3.12 -m venv env
+python3.11 -m venv env --prompt py-off-bgc
+```
+(If necessary, change 3.11 to a different version. `py-off-bgc` requires that the version is compatible with the `taichi` library. Check the compatibility [here](https://pypi.org/project/taichi/#files))
+### Activate the virtual environment
+```
 source env/bin/activate
+```
+### Install the necessary Python libraries
+```
 pip install -r requirements.txt
 ```
-
-* Download the BGC climatology used for initial and boundary conditions from [Zenodo](https://zenodo.org/records/25472764).
-
-`zenodo_get 25472764 -o climatology`
-
-
-
+### Download the BGC climatology used for initial and boundary conditions from [Zenodo](https://zenodo.org/records/25472764)
+```
+zenodo_get 25472764 -o climatology
+```
+(Zenodo can be super slow. For reference, it took about 20 minutes in my case so let's be patient☕️)
 
 ## ⭐️ Demo (an example test case)
 If you want to learn how `py-off-bgc` works, follow the following steps. In this example, we use the NEMURO biogeochemical model in around Hokkaido driven by the Copernicus GOEPR reanalysis product.
@@ -38,9 +41,9 @@ zenodo_get 24097751 -o input/demo-hokkaido-2024
 ```
 
 ### Interpolate the BGC climatology to the GOEPR grid.
-
-`python prep.py config/demo-hokkaido-2024.yaml`
-
+```
+python prep.py config/demo-hokkaido-2024.yaml
+```
 ### Run the NEMURO model
 ```
 python run.py config/demo-hokkaido-2024.yaml
@@ -51,26 +54,12 @@ For questions and comments, feel free to create a new issue or replying to an ex
 
 # ⚠️ The rest of the contents (below) are under construction
 
-## Run files (to be moved to run/README.md)
-* Rename to required dimension names (lon, lat, depth, time)
-* Interpolate spatially and/or temporally (see examples from BRAN2020 for spatial interpolation and GOEPR for temporal interpolation)
-
 ## Supported ocean models
 
 * JCOPE-FGO NCEP-CFS
 * LORA-NWP 2016-2023 JRA55do
 * BRAN2020 JRA55do
 * OFES2-NP10 JRA55do
-
-### BRAN2020
-- T and S have different lon-lat grid from U and V. It must be interpolated during the simulation.
-- Dimension names need renaming.
-- Required time step: 600 s due to the higher latitude requiring finer time step.
-- With 60S-60N and full depth, it takes 1.5 hours to simulate one day.
-
-### LORA
-- Required time step: 1200 s
-- 
 
 ## Supported BGC models
 
@@ -116,28 +105,3 @@ sim = OfflineSimulator(
     tau_lateral=tau_lateral_choice, tau_bottom=tau_bottom_choice, is_global=is_global_choice
 )
 ```
-
-
-# Simulation time, CPU and RAM usage
-Some computational stats can be calculated using either `/usr/bin/time` (for Linux) or `/opt/homebrew/bin/gtime` (for Mac). For example:
-
-```
-/usr/bin/time -v python3 -m run.run_jcope-fgo
-/opt/homebrew/bin/gtime -v python3 -m run.run_jcope-fgo
-```
-Benchmarking with Oyashio (32 CPUs)
-* JCOPE-FGO-NEMURO: 1 year, T-domain, 1800s, 3 hours, 6 CPUs, 2.6 GB --> blow up.
-* LORA-NWP-NEMURO: 1 year, T-domain, 1800s, 3 hours, 6 CPUs, 2.9 GB --> blow up.
-* JCOPE-FGO-NEMURO: 1 year, T-domain, 1200s, 8.5 hours, 685 %, 2.6 GB --> seems stable
-* LORA-NWP-NEMURO: 1 year, T-domain, 600s, 15.5 hours, 639 %, 3392064 KB --> unstable.
-* LORA-NWP-NEMURO: 1 year, T-domain, 450s, 20.25 hours, 675 %, 3373544 KB --> unstable.
-* LORA-NWP-NEMURO: 1 year, T-domain, 450s, 20.25 hours, 675 %, 3373544 KB --> 
-
-
-Computing time per day of simulation: (To be deleted)
-- BRAN2020-NPZD, 60S-60N, full depth, 600 s, 90 min
-- LORA-NEMURO, full domain, 1000 m, 1200 s, 5 min
-- LORA-NPZD, full domain, 1000 m, 1200 s, 1 min
-- OFES2_NP10, JCOPE-T domain, upper 300m, 600s,
-
-`cdo infov -selname,your_variable input.nc` will print out the min,mean,max of the varaible of interest.
