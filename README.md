@@ -6,13 +6,6 @@
 
 * py-off-bgc requires that the version of your Python is compatible with Taichi. Check the Python version associated with the latest release of Taichi from [here](https://pypi.org/project/taichi/#files) and make sure to use that version of below for the installation of py-off-bgc.
 
-### 🖥️ Quick Visualization (Optional)
-To quickly visualize the NetCDF outputs from the terminal, this project uses `ncvue`. Because it requires Python's graphical interface (`tkinter`), you may need to install the system bindings before it will launch:
-
-* **macOS (Homebrew):** `brew install python-tk@3.12` *(match to your Python version)*
-* **Ubuntu/Debian:** `sudo apt-get install python3-tk`
-* **Windows:** No action needed (Tkinter is included in the official Windows Python installer).
-
 ### Installation
 
 * Download py-off-bgc using Git.
@@ -28,20 +21,9 @@ source env/bin/activate
 pip install -r requirements.txt
 ```
 
-* Download GLODAPv2.2016b from [here](https://glodap.info/index.php/mapped-data-product/#:~:text=Mapped%20Data%20Product%20files). Unzip the zip file, rename the unzipped directory as `GLODAPv2.2016b`, and place it under `py-off-bgc/climatology/`.
+* Download the BGC climatology used for initial and boundary conditions from [Zenodo](https://zenodo.org/records/25472764).
 
-* **Optional**: Add the environment to your Jupyter kernel, which can be useful for analysis of the output using Jupyter.
-```
-python -m ipykernel install --user --name=env --display-name="py-off-bgc"
-```
-
-* **Optional**: Enable password-less access to Copernicus marine datasets.
-```
-copernicusmarine login
-```
-(When prompted, enter the username and password)
-
-* **Optional**: Setup the CDS API key to allow ERA5 data download by following [this guide](https://cds.climate.copernicus.eu/how-to-api).
+`zenodo_get 25472764 -o climatology`
 
 
 
@@ -49,26 +31,19 @@ copernicusmarine login
 ## ⭐️ Demo (an example test case)
 If you want to learn how `py-off-bgc` works, follow the following steps. In this example, we use the NEMURO biogeochemical model in around Hokkaido driven by the Copernicus GOEPR reanalysis product.
 
-### Download the input data on [Zenodo](https://zenodo.org/records/24097751).
+### Download the input data from [Zenodo](https://zenodo.org/records/24097751).
 ```
+mkdir input
 zenodo_get 24097751 -o input/demo-hokkaido-2024
 ```
 
-### Create the climatology
-```
-python prep.py config/demo-hokkaido-2024.yaml
-```
+### Interpolate the BGC climatology to the GOEPR grid.
+
+`python prep.py config/demo-hokkaido-2024.yaml`
 
 ### Run the NEMURO model
 ```
 python run.py config/demo-hokkaido-2024.yaml
-```
-
-### Visualize the output
-`ncvue -x` is used here to load the data in sequence similar to `xarray.open_mfdataset`.
-
-```
-ncvue -x output/demo-hokkaido-2024/NEMURO/output_demo-hokkaido-2024_NEMURO_2024*.nc
 ```
 
 ## ☎️ Contact
