@@ -10,7 +10,7 @@ from src.utils import dims_ds,slice_ds
 def generate_climatology(cfg, run_name):
 
     # Load one time step to get depth, lat, lon from the temperature data
-    da_ref = xr.open_mfdataset(cfg["FORCING"]["T"]["FILE"])[cfg["FORCING"]["T"]["NAME"]]
+    da_ref = xr.open_mfdataset(cfg["FORCING"]["T"]["FILE"], engine='h5netcdf')[cfg["FORCING"]["T"]["NAME"]]
     da_ref = dims_ds(da_ref, cfg)
     da_ref = da_ref.isel(time=0).squeeze()
     da_ref = slice_ds(da_ref, cfg)
@@ -31,7 +31,7 @@ def generate_climatology(cfg, run_name):
             )
             continue
 
-        with xr.open_dataset(src_file) as ds_src:
+        with xr.open_dataset(src_file, engine='h5netcdf') as ds_src:
             da_in = dims_ds(ds_src[src_name], cfg)
 
         da_filled = da_in.interpolate_na(dim="lon", method="nearest", fill_value="extrapolate")
@@ -49,7 +49,7 @@ def generate_climatology(cfg, run_name):
 
         ds_clim_out = xr.Dataset({out_var: da_masked.astype("float32")})
         ds_clim_out.attrs["source_file"] = src_file
-        ds_clim_out.to_netcdf(clim_out_path)
+        ds_clim_out.to_netcdf(clim_out_path, engine='h5netcdf')
         print(f"Saved climatology to: {clim_out_path}")
 
 # ==========================================

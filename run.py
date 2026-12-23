@@ -17,7 +17,7 @@ def _load_local_var(filepath, varname):
         if not glob.glob(filepath):
             raise FileNotFoundError(f"No files matched the pattern: {filepath}")
         
-        ds = xr.open_mfdataset(filepath, engine='h5netcdf', parallel=True, chunks={'time': 10})
+        ds = xr.open_mfdataset(filepath, engine='h5netcdf', parallel=True, chunks={'time': 10}, data_vars=None)
     else:
         # It's a single file
         if not os.path.exists(filepath):
@@ -256,7 +256,7 @@ def run_simulation(cfg, config_file_path, run_name):
         src_var_name = var_cfg["NAME"]
     
         if os.path.exists(src_file):
-            ds_var = xr.open_dataset(src_file)
+            ds_var = xr.open_dataset(src_file, engine='h5netcdf')
             ds_var = dims_ds(ds_var, cfg)
             ds_var = slice_ds(ds_var, cfg, slice_time=False)
             if src_var_name in ds_var:
@@ -271,7 +271,7 @@ def run_simulation(cfg, config_file_path, run_name):
     ds_clim = clim_dict if clim_dict else None
         
     if cfg['RESTART_FILE']:
-        ds_restart = xr.open_dataset(cfg['RESTART_FILE']).squeeze() 
+        ds_restart = xr.open_dataset(cfg['RESTART_FILE'], engine='h5netcdf').squeeze() 
         ds_restart = dims_ds(ds_restart, cfg)
         ds_restart = slice_ds(ds_restart, cfg)
     else:

@@ -157,7 +157,7 @@ class OfflineSimulator:
         if not os.path.exists(static_grid_file):
             print("Generating Static Grid Metrics File...")
             ds_grid = physics.generate_static_grid(self.ds_template)
-            ds_grid.to_netcdf(static_grid_file)
+            ds_grid.to_netcdf(static_grid_file, engine='h5netcdf')
 
     def _extract_clim_da(self, obj, clim_var: str, model_var: str):
         """Extract a DataArray for `clim_var` / `model_var` from a Dataset or DataArray."""
@@ -575,7 +575,7 @@ class OfflineSimulator:
                 print(f"  [Error] Cannot overwrite {fname}. Skipping save.")
                 return 
 
-        ds_out.to_netcdf(fname)
+        ds_out.to_netcdf(fname, engine='h5netcdf')
         print(f"    -> Saved {fname}")
         if 'nitrate' in data_map:
             nit_np = data_map['nitrate']
